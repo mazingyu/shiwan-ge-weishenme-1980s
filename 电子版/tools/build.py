@@ -1207,7 +1207,9 @@ def main():
     write_js(OUT / 'search.js', 'SWHY_SEARCH', search)
     import hashlib
     h = hashlib.md5()
-    for f in sorted((OUT / 'vols').glob('*.js')) + [OUT / 'concepts.js', OUT / 'illus.js']:
+    # 阅读器按 stamp 给单册正文与检索索引定缓存版本，因此所有会变的数据文件都要计入指纹
+    for f in sorted((OUT / 'vols').glob('*.js')) + [OUT / 'concepts.js', OUT / 'illus.js',
+                                                    OUT / 'catalog.js', OUT / 'search.js']:
         if f.exists():
             h.update(f.read_bytes())
     manifest = {
