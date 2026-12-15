@@ -310,10 +310,20 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // 大体积数据（单册正文约 0.8MB、检索索引约 4MB）按构建指纹 stamp 定版本号：
+  // stamp 由各册正文哈希而来，数据不变则 URL 不变，浏览器可复用缓存；数据一变 URL 随之变化。
+  // 检索索引全部取自已上线册正文，因此同样由 stamp 覆盖。其余小文件仍用页面加载时间戳。
+  var STAMPED = /^data\/(vols\/|search\.js$)/;
+  function versionOf(src, force) {
+    if (force) return String(Date.now());
+    if (M.stamp && STAMPED.test(src)) return M.stamp;
+    return window.SWHY_VER || '';
+  }
   function loadScript(src, force) {
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
-      s.src = src + (force ? '?v=' + Date.now() : (window.SWHY_VER ? '?v=' + window.SWHY_VER : ''));
+      var ver = versionOf(src, force);
+      s.src = src + (ver ? '?v=' + ver : '');
       s.onload = res;
       s.onerror = function () { rej(new Error('无法加载 ' + src)); };
       document.head.appendChild(s);
@@ -359,12 +369,18 @@
     var t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 1900);
   }
-  function parseHash() {
-    var h = location.hash.replace(/^#/, '');
+  // 续读：链接不带位置时，回到本机上次读到的册、篇与阅读设置
+  var LAST_KEY = 'swhy-last';
+  function savedPosition() {
+    try { return localStorage.getItem(LAST_KEY) || ''; } catch (e) { return ''; }
+  }
+  function parseHash(raw) {
+    var h = String(raw == null ? location.hash : raw).replace(/^#/, '');
     if (!h) return;
     h.split('&').forEach(function (kv) {
-      var i = kv.indexOf('='), k = kv.slice(0, i), v = decodeURIComponent(kv.slice(i + 1));
+      var i = kv.indexOf('='), k = kv.slice(0, i), v;
       if (i < 0) return;
+      try { v = decodeURIComponent(kv.slice(i + 1)); } catch (e) { return; }  // 残缺链接：跳过该项
       if (k === 'p') { legacyPage = +v || 0; return; }  // 旧链接里的印刷页码
       if (!(k in state)) return;
       if (k === 'v') { if (M.builtIds.indexOf(v) >= 0) state.v = v; }
@@ -374,20 +390,28 @@
   function writeHash() {
     var q = [];
     for (var k in state) if (k !== 'toc') q.push(k + '=' + encodeURIComponent(state[k]));
-    history.replaceState(null, '', '#' + q.join('&'));
+    var hash = '#' + q.join('&');
+    history.replaceState(null, '', hash);
+    try { localStorage.setItem(LAST_KEY, hash); } catch (e) { /* 隐私模式等 */ }
   }
 
   /* ---------- 拼音（逐字对齐） ---------- */
-  function rich(text, py, rare) {
+  var CJK = /[\u4e00-\u9fff]/;
+  // 避头：这些标点不能出现在行首；避尾：这些开括号不能留在行尾
+  var NO_LINE_START = '，。、；：？！）》」』”’…—·．,.;:?!)%';
+  var NO_LINE_END = '（《「『“‘(';
+  function canBreakBetween(ch, next) {
+    if (!next || !(CJK.test(ch) || CJK.test(next))) return false;
+    return NO_LINE_START.indexOf(next) < 0 && NO_LINE_END.indexOf(ch) < 0;
+  }
+  function rich(text, py) {
     if (!py) return esc(text);
-    var syl = py ? py.split(' ') : [], i = 0, out = '';
+    var syl = py.split(' '), i = 0, out = '';
     for (var k = 0; k < text.length; k++) {
       var ch = text[k];
-      if (/[\u4e00-\u9fff]/.test(ch)) {
-        var rt = syl[i++] || '';
-        // 相邻 ruby 之间没有天然断点，补 wbr 保证各引擎都能逐字换行
-        out += '<ruby>' + esc(ch) + '<rt>' + esc(rt) + '</rt></ruby><wbr>';
-      } else out += esc(ch);
+      out += CJK.test(ch) ? '<ruby>' + esc(ch) + '<rt>' + esc(syl[i++] || '') + '</rt></ruby>' : esc(ch);
+      // 相邻 ruby 之间没有天然断点，补 wbr 保证各引擎都能逐字换行；标点前不给断点，避免落到行首
+      if (canBreakBetween(ch, text[k + 1])) out += '<wbr>';
     }
     return out;
   }
@@ -398,7 +422,7 @@
     var list = data.toc.filter(function (t) { return !q || t[1].indexOf(q) >= 0; });
     $('toc-count').textContent = data.toc.length + ' 篇';
     $('toc-list').innerHTML = list.map(function (t) {
-      return '<div class="toc-item' + (cur && cur.n === t[0] ? ' active' : '') + '" data-n="' + t[0] + '">' +
+      return '<div class="toc-item' + (cur && cur.n === t[0] ? ' active' : '') + '" data-n="' + t[0] + '" tabindex="0" role="button">' +
         '<span class="t">' + esc(t[1]) + '</span><span class="p">' + t[2] + '</span></div>';
     }).join('') || '<div class="global-head">本册没有匹配的题目</div>';
     Array.prototype.forEach.call($('toc-list').querySelectorAll('.toc-item'), function (el) {
@@ -479,7 +503,7 @@
     if (a.links && a.links.length) {
       html += '<div class="readmore"><div class="lab">延伸阅读 · 相关篇目（点击直达）</div>';
       a.links.forEach(function (l, i) {
-        html += '<div class="link-row" data-i="' + i + '"><span class="lt">' + esc(l.t) +
+        html += '<div class="link-row" data-i="' + i + '" tabindex="0" role="button"><span class="lt">' + esc(l.t) +
           '</span><span class="lm">另见《' + esc(volName(l.v)) + '》· ' +
           (l.n ? '第 ' + l.n + ' 篇' : '第 ' + l.p + ' 页') + ' · 关联「' + esc(l.c) + '」</span></div>';
       });
@@ -615,6 +639,7 @@
   }
 
   /* ---------- 全库检索 ---------- */
+  var SEARCH_LIMIT = 18;
   function ensureSearch() {
     if (searchData) return Promise.resolve(searchData);
     if (loadingSearch) return loadingSearch;
@@ -633,18 +658,19 @@
     var list = $('toc-list');
     list.insertAdjacentHTML('beforeend', '<div class="global-head">全库检索中…</div>');
     ensureSearch().then(function (rows) {
-      var hits = [];
-      for (var i = 0; i < rows.length && hits.length < 18; i++) {
+      // 篇名命中优先：先扫完全库篇名，再用正文命中补足，避免靠前册的正文命中挤掉后面册的篇名
+      var titleHits = [], bodyHits = [];
+      for (var i = 0; i < rows.length && titleHits.length < SEARCH_LIMIT; i++) {
         var r = rows[i];
-        if (r[2].indexOf(q) >= 0) hits.push({ r: r, s: '' , k: 2 });
-        else if (r[3] && r[3].indexOf(q) >= 0) hits.push({ r: r, s: snippet(r[3], q), k: 1 });
+        if (r[2].indexOf(q) >= 0) titleHits.push({ r: r, s: '' });
+        else if (bodyHits.length < SEARCH_LIMIT && r[3] && r[3].indexOf(q) >= 0) bodyHits.push({ r: r, s: snippet(r[3], q) });
       }
-      hits.sort(function (x, y) { return y.k - x.k; });
+      var hits = titleHits.concat(bodyHits).slice(0, SEARCH_LIMIT);
       var d = volCache[state.v];
       renderToc(d, q);
       list.insertAdjacentHTML('beforeend', '<div class="global-head">全库检索 · ' + hits.length + ' 条（含未上线册的篇名）</div>');
       list.insertAdjacentHTML('beforeend', hits.map(function (h, i) {
-        return '<div class="global-item" data-v="' + esc(h.r[0]) + '" data-p="' + h.r[1] + '">' +
+        return '<div class="global-item" data-v="' + esc(h.r[0]) + '" data-p="' + h.r[1] + '" tabindex="0" role="button">' +
           esc(h.r[2]) + '<span class="meta">《' + esc(volName(h.r[0])) + '》· 第 ' + h.r[1] + ' 页' +
           (M.builtIds.indexOf(h.r[0]) < 0 ? ' · 跳转扫描原页' : '') + '</span>' +
           (h.s ? '<span class="snip">…' + h.s + '…</span>' : '') + '</div>';
@@ -806,7 +832,20 @@
       this.value = ''; renderToc(volCache[state.v], ''); globalSearch(''); this.blur();
     };
     document.addEventListener('keydown', function (e) {
-      if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      var ae = document.activeElement;
+      // 输入框、下拉框里的方向键，以及 Alt/Ctrl/⌘ 组合键（如 Alt+← 浏览器后退）都不翻篇
+      if (/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.isContentEditable) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // 目录项、延伸阅读、检索结果是可聚焦的 div：回车 / 空格等同点击
+      if ((e.key === 'Enter' || e.key === ' ') && ae.getAttribute('role') === 'button' && ae.tagName === 'DIV') {
+        e.preventDefault();
+        var fromToc = ae.classList.contains('toc-item');
+        ae.click();
+        // 目录会整体重绘，焦点回到新的当前篇，键盘用户不丢位置
+        var act = fromToc && $('toc-list').querySelector('.toc-item.active');
+        if (act) act.focus({ preventScroll: true });
+        return;
+      }
       if (e.key === '/') { e.preventDefault(); $('search').focus(); $('search').select(); }
       else if (e.key === 'ArrowLeft') go(state.n - 1);
       else if (e.key === 'ArrowRight') go(state.n + 1);
@@ -816,6 +855,7 @@
     $('main').addEventListener('click', function () {
       if (window.innerWidth < 900 && state.toc) setToc(0);
     });
+    bindSwipe();
     var prog = document.createElement('div');
     prog.id = 'read-progress'; prog.appendChild(document.createElement('i'));
     document.body.appendChild(prog);
@@ -843,13 +883,32 @@
       else render();
     });
   }
+  /* 触屏左右滑动翻篇：横向位移够大且明显大于纵向时才算；
+     屏幕边缘起手的滑动留给系统返回手势，选字时不翻篇 */
+  var SWIPE_MIN_X = 70, SWIPE_EDGE = 24;
+  function bindSwipe() {
+    var sx = 0, sy = 0, tracking = false;
+    $('main').addEventListener('touchstart', function (e) {
+      var t = e.touches[0], w = window.innerWidth;
+      tracking = e.touches.length === 1 && t.clientX > SWIPE_EDGE && t.clientX < w - SWIPE_EDGE;
+      sx = t.clientX; sy = t.clientY;
+    }, { passive: true });
+    $('main').addEventListener('touchend', function (e) {
+      if (!tracking) return;
+      tracking = false;
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dx) < Math.abs(dy) * 2) return;
+      if (window.getSelection && window.getSelection().toString()) return;
+      go(state.n + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  }
   function fallbackCopy(text) {
     var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t);
     t.select(); try { document.execCommand('copy'); toast('链接已复制，可分享本页'); }
     catch (e) { toast('链接：' + text); } document.body.removeChild(t);
   }
 
-  parseHash();
+  parseHash(location.hash || savedPosition());
   if (window.innerWidth < 900) state.toc = 0;
   getVol(state.v).then(function (d) {
     if (legacyPage) state.n = articleAtPage(d, legacyPage);

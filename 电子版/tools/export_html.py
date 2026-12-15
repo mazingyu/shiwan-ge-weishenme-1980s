@@ -25,17 +25,31 @@ def load_js(p):
     return json.loads(s[s.index('=') + 1:].rstrip().rstrip(';'))
 
 
+# 避头：这些标点不能出现在行首；避尾：这些开括号不能留在行尾（与 assets/app.js 的 rich() 保持一致）
+NO_LINE_START = '，。、；：？！）》」』”’…—·．,.;:?!)%'
+NO_LINE_END = '（《「『“‘('
+
+
+def can_break_between(ch, nxt):
+    if not nxt or not (CJK.match(ch) or CJK.match(nxt)):
+        return False
+    return nxt not in NO_LINE_START and ch not in NO_LINE_END
+
+
 def rich(text, py):
     if not py:
         return esc(text)
     syl = py.split(' ')
     i, out = 0, ''
-    for ch in text:
+    for k, ch in enumerate(text):
         if CJK.match(ch):
-            out += f'<ruby>{esc(ch)}<rt>{esc(syl[i] if i < len(syl) else "")}</rt></ruby><wbr>'
+            out += f'<ruby>{esc(ch)}<rt>{esc(syl[i] if i < len(syl) else "")}</rt></ruby>'
             i += 1
         else:
             out += esc(ch)
+        # 相邻 ruby 之间没有天然断点，补 wbr 逐字换行；标点前不给断点，避免落到行首
+        if can_break_between(ch, text[k + 1] if k + 1 < len(text) else ''):
+            out += '<wbr>'
     return out
 
 
@@ -157,7 +171,8 @@ def asset_ver():
         for name in ('site.css', 'site.js'):
             p = APP / 'assets' / name
             if p.exists():
-                h.update(p.read_bytes())
+                # 统一换行符再哈希：Windows 检出（CRLF）与 macOS 生成的版本号一致
+                h.update(p.read_bytes().replace(b'\r\n', b'\n'))
         _ASSET_VER = h.hexdigest()[:8]
     return _ASSET_VER
 

@@ -2,7 +2,7 @@
   --green:#0f7a60; --green-d:#0b604c; --green-l:#e7f3ee; --ink:#20262a;
   --muted:#7d8b88; --line:#e3e9e6; --paper:#fff; --bg:#f4f6f5;
   --panel:#fff; --panel2:#fafcfb; --content:#23282a;
-  --btn-line:#dce4e0; --hover:var(--hover); --card:#f7fbf9; --card-line:#e2efe9; --chip:#eaf3f0;
+  --btn-line:#dce4e0; --hover:#edf5f1; --card:#f7fbf9; --card-line:#e2efe9; --chip:#eaf3f0;
   --warm:#fbfaf6; --warm-line:#efe9d9; --warm-chip:#f5eccf; --warm-chip2:#eddfb9;
   --kids:#fff8f2; --kids-line:#f6e2cf; --kids-chip:#fdebdc;
   --kai:"Kaiti SC","STKaiti","KaiTi","楷体","Songti SC","Noto Serif CJK SC",serif;
@@ -65,6 +65,7 @@ button{font-family:inherit;cursor:pointer}
 .toc-item:hover{background:var(--hover)}
 .toc-item.active{background:var(--green-l);border-left-color:var(--green);color:var(--green-d);font-weight:600}
 .toc-item .t{flex:1}
+.toc-item:focus-visible,.link-row:focus-visible,.global-item:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
 .toc-item .p{color:#9aa8a4;font-size:12px;font-variant-numeric:tabular-nums}
 .toc-item.active .p{color:var(--green)}
 .global-head{padding:12px 12px 4px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:10px}
@@ -79,7 +80,7 @@ button{font-family:inherit;cursor:pointer}
 .page-head{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:38px}
 .page-title{font-size:15px;color:#4d5855}
 .pager{display:flex;align-items:center;gap:8px}
-.pgbtn{border:1px solid var(--btn-line);background:var(--panel);border-radius:4px;padding:6px 12px;font-size:12.5px;color:#5c6864}
+.pgbtn{white-space:nowrap;flex:0 0 auto;border:1px solid var(--btn-line);background:var(--panel);border-radius:4px;padding:6px 12px;font-size:12.5px;color:#5c6864}
 .pgbtn:hover:not(:disabled){border-color:var(--green);color:var(--green)}
 .pgbtn:disabled{opacity:.4;cursor:default}
 .pgnum{border:1px solid var(--btn-line);background:var(--panel);border-radius:4px;padding:5px 8px;font-size:12.5px;color:#5c6864;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -195,6 +196,8 @@ rt{font-family:"PingFang SC",var(--ui);font-size:.48em;color:#2b6f9c;letter-spac
   .rule{margin:12px 0 16px}
   .article-title{font-size:22px;margin:18px 0 16px}
   .note-card{padding:12px 14px}
+  .link-row{flex-direction:column;align-items:stretch;gap:2px;padding:7px 9px}
+  .link-row .lm{white-space:normal;text-align:left}
   .illus-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
   .bottom-nav{gap:6px;margin-top:12px}
   .bottom-nav button{padding:9px 12px;font-size:12.5px}
