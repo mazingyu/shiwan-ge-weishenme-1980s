@@ -220,6 +220,119 @@ def ensure_edge_tts(interactive: bool = True) -> bool:
     return False
 
 
+
+# 内置与 Edge-TTS 逐帧一致的 24kHz/48kbps 单声道柔和过场音（C5→G5）与集尾 1.45s 停顿（零 ffmpeg 依赖）
+_CHIME_INTRO_Z = (
+    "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"
+    "88fzx/PH88fzx/Mv8vw7x38A8use5A=="
+)
+_CHIME_OUTRO_Z = (
+    "eNrtzrEJgDAUBNCA+0jECSwECy3/Bo7heG7kADGCghNo8664g6teOdY9pdRMtdI8LGNEXNO3Xc7xfUr1bI/n/nh4eHh4eHh4"
+    "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHjenj9zAoG1b20="
+)
+_CHIME_CACHE = None
+
+def _get_chime_bytes():
+    global _CHIME_CACHE
+    if _CHIME_CACHE is None:
+        import base64, zlib
+        _CHIME_CACHE = (
+            zlib.decompress(base64.b64decode(_CHIME_INTRO_Z)),
+            zlib.decompress(base64.b64decode(_CHIME_OUTRO_Z)),
+        )
+    return _CHIME_CACHE
+
+def apply_episode_chime(mp3_path):
+    """无损拼接柔和集前提示音 + 集尾停顿，连播时一眼/一耳分辨换集（仅 24kHz/48kbps 原始帧生效）。"""
+    intro, outro = _get_chime_bytes()
+    p = str(mp3_path)
+    with open(p, 'rb') as f:
+        data = f.read()
+    if len(data) < 256 or data.startswith(intro):
+        return
+    if data[:4] != b'\xff\xf3\x64\xc4':
+        return
+    tmp = p + '.chime_tmp'
+    with open(tmp, 'wb') as f:
+        f.write(intro)
+        f.write(data)
+        f.write(outro)
+    os.replace(tmp, p)
+
 # ========================== 可插拔 TTS 引擎层 ==========================
 
 async def synthesize_edge(text: str, out_mp3: Path, voice: str, rate: str):
@@ -276,6 +389,8 @@ async def synthesize_one(text: str, out_mp3: Path, cfg: dict):
                 await synthesize_custom(text, out_mp3, cfg)
             else:
                 raise ValueError(f"不支持的语音引擎：{cfg['provider']}")
+            if cfg.get('chime', True):
+                apply_episode_chime(out_mp3)
             return
         except Exception as e:
             last_err = e
@@ -615,6 +730,7 @@ async def run_interactive_wizard():
         "concurrency": 4,
         "retries": 6,
         "force": False,
+        "chime": True,
     }
 
     # 1. 选择语音来源
@@ -749,6 +865,7 @@ def parse_args():
     p.add_argument("--concurrency", type=int, default=4, help="并发数（默认 4，建议 3~5 防限流）")
     p.add_argument("--retries", type=int, default=6, help="单篇失败重试次数")
     p.add_argument("--force", action="store_true", help="忽略本地缓存，强制重转全部目标篇目")
+    p.add_argument("--no-chime", action="store_true", help="关闭集前柔和提示音与集尾停顿")
     return p.parse_args()
 
 
@@ -773,6 +890,7 @@ async def main_async():
         "concurrency": args.concurrency,
         "retries": args.retries,
         "force": args.force,
+        "chime": not args.no_chime,
     }
     if cfg["provider"] == "edge" and not ensure_edge_tts(interactive=False):
         sys.exit(1)
