@@ -72,6 +72,7 @@ python3 -m http.server 8765
 | `export_html.py` | 生成打印版三级目录与整册审阅版 HTML |
 | `export_pdf.py` | 把 `export/` 合成带「册 → 篇」两级书签的合订本 PDF |
 | `export_epub.py` | 从 `data/` 生成按篇分章的 EPUB3（`export/books/12-15 EPUB/`），供微信读书等重排阅读器导入；`--pinyin` 才写字级 ruby 注音 |
+| `export_audio.py` | 从 `data/` 生成按册分目录的 MP3 有声书（`export/books/有声书/`）；无参数进入零代码中文交互向导，支持免费微软语音、OpenAI 兼容 TTS 与正文哈希增量更新（详见 [电子版/有声书使用说明.md](电子版/有声书使用说明.md)） |
 | `pipeline.json` | 发布清单、跳过任务、最低 DPI、质检阈值、校对宽容词表 |
 | `concepts.json` | 概念 id、名称与关键词表 |
 
